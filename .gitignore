@@ -1,0 +1,13 @@
+# Local secrets & generated personal configs (NEVER commit)
+.env
+*.local.js
+*.local.yaml
+*.local.env
+clash-verge-wwan-dialer.local.js
+
+# SSH / temporary files
+known_hosts
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

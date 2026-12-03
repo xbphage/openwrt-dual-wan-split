@@ -1,0 +1,32 @@
+#!/bin/sh
+# Keep routing table 103 (wwan_socks) synced with wwan interface state.
+# Routes packets marked with 0x200/0xff00 strictly via wwan, or unreachable when down.
+. /lib/functions/network.sh
+
+TABLE_ID=103
+
+ensure_rule() {
+	if ! ip -4 rule show | grep -q "fwmark 0x200/0xff00"; then
+		ip -4 rule add fwmark 0x200/0xff00 table "$TABLE_ID" priority 29000 2>/dev/null || true
+	fi
+}
+
+sync_wwan_socks_route() {
+	local dev="" gw=""
+	ensure_rule
+	if network_is_up wwan; then
+		network_get_device dev wwan
+		network_get_gateway gw wwan true
+	fi
+	if [ -n "$dev" ] && [ -n "$gw" ] && [ "$gw" != "0.0.0.0" ]; then
+		ip -4 route replace default via "$gw" dev "$dev" table "$TABLE_ID"
+	else
+		ip -4 route replace unreachable default table "$TABLE_ID"
+	fi
+}
+
+case "$INTERFACE" in
+	wwan|loopback|'')
+		sync_wwan_socks_route
+		;;
+esac

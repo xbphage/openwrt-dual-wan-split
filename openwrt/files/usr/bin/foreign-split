@@ -1,0 +1,25 @@
+#!/bin/sh
+# Toggle generic LAN non-CN split routing without affecting Clash Verge SOCKS5 tunnel.
+case "$1" in
+	on|1|enable)
+		uci set pbr.lan_foreign.enabled='1'
+		uci commit pbr
+		/etc/init.d/pbr reload
+		echo "Generic LAN non-CN split (wwan): ON"
+		;;
+	off|0|disable)
+		uci set pbr.lan_foreign.enabled='0'
+		uci commit pbr
+		/etc/init.d/pbr reload
+		echo "Generic LAN non-CN split (wwan): OFF (Clash Verge SOCKS5 tunnel remains active)"
+		;;
+	status|'')
+		en="$(uci -q get pbr.lan_foreign.enabled)"
+		[ "$en" = "1" ] && echo "Generic LAN non-CN split: ON" || echo "Generic LAN non-CN split: OFF"
+		nft list chain inet fw4 pbr_prerouting 2>/dev/null | grep -E "pbr_wan_4_dst_ip_user|pbr_mark_0x020000" || true
+		;;
+	*)
+		echo "Usage: foreign-split {on|off|status}"
+		exit 1
+		;;
+esac

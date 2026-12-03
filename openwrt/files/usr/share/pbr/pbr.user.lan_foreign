@@ -1,0 +1,6 @@
+#!/bin/sh
+# Toggleable catch-all rule evaluated after local bypass and CN IPv4 set.
+lan_cidr="$(ip -4 route show dev br-lan proto kernel scope link | awk 'NR==1 {print $1}')"
+[ -n "$mark_wwan" ] && [ -n "$lan_cidr" ] && \
+	nft "add rule inet fw4 pbr_prerouting ip saddr ${lan_cidr} goto pbr_mark_${mark_wwan}"
+return 0
