@@ -5,6 +5,58 @@
 const WWAN_PROXY_NAME = "wwan-out";
 const WWAN_GROUP_NAME = "wwan-自动";
 
+// 将容易被校园网/防火墙按 SNI 拦截的国内域名 DoH 替换为直连 IP 型 DoH
+const IP_DOH_MAP = {
+  "dns.alidns.com": "223.5.5.5",
+  "doh.pub": "1.12.12.12",
+};
+
+function rewriteDohUrl(entry) {
+  if (typeof entry !== "string") return entry;
+  const match = entry.match(/^https:\/\/([^/:?#]+)(?::443)?(\/[^#]*)?(#.*)?$/i);
+  if (!match) return entry;
+  const ip = IP_DOH_MAP[match[1].toLowerCase()];
+  if (!ip) return entry;
+  const path = match[2] || "/dns-query";
+  const hash = match[3] || "";
+  return `https://${ip}${path}${hash}`;
+}
+
+function rewriteDohList(list) {
+  const out = [];
+  for (const item of list) {
+    const mapped = rewriteDohUrl(item);
+    if (!out.includes(mapped)) out.push(mapped);
+  }
+  return out;
+}
+
+function rewriteDnsToIpDoh(dns) {
+  if (!dns || typeof dns !== "object") return;
+  const listKeys = [
+    "default-nameserver",
+    "proxy-server-nameserver",
+    "direct-nameserver",
+    "nameserver",
+    "fallback",
+  ];
+  for (const key of listKeys) {
+    if (Array.isArray(dns[key])) {
+      dns[key] = rewriteDohList(dns[key]);
+    }
+  }
+  if (dns["nameserver-policy"] && typeof dns["nameserver-policy"] === "object") {
+    for (const pattern of Object.keys(dns["nameserver-policy"])) {
+      const val = dns["nameserver-policy"][pattern];
+      if (Array.isArray(val)) {
+        dns["nameserver-policy"][pattern] = rewriteDohList(val);
+      } else if (typeof val === "string") {
+        dns["nameserver-policy"][pattern] = rewriteDohUrl(val);
+      }
+    }
+  }
+}
+
 const WWAN_SOCKS_NODE = {
   name: WWAN_PROXY_NAME,
   type: "socks5",
@@ -83,6 +135,9 @@ function main(config) {
   const rules = Array.isArray(config.rules) ? [...config.rules] : [];
   const filtered = rules.filter((r) => !directCidrs.includes(r));
   config.rules = [...directCidrs, ...filtered];
+
+  // 6. 将国内域名型 DoH 替换为 IP 型 DoH，避免有线出口按 SNI 阻断引发 DIRECT 超时
+  rewriteDnsToIpDoh(config.dns);
 
   return config;
 }
